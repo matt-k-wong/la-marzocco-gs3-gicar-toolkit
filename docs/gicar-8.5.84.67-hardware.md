@@ -8,9 +8,9 @@ Hardware analysis of a 2007 **La Marzocco GS3 AV** main control board ([IMG_1367
 
 | Attribute | Observed Value |
 |-----------|----------------|
-| **Manufacturer / Silkscreen** | Gicar `DOS. 3d5 DELUXE` / `2PTK BI-POWER` |
+| **Manufacturer / Silkscreen** | Gicar `DOS. 3d5 DELUXE` / `2PTK BI-POWER` (`3d5` = 3-group, Dosatori, 5-function; `2PTK` = 2× PT1000 RTD inputs `PTV`/`PTC`) |
 | **PCB Code** | `8.5.84.67` (`TYPE1 15-66`) |
-| **Firmware Sticker (44-pin QFP)** | `3D5LUFAM` (`22/05/07`) — La Marzocco GS3 AV, pre-2015 (prior to TB-105 `3d5LuFam_116`) |
+| **Firmware Sticker (44-pin QFP)** | `3D5LUFAM` (`22/05/07`) — La Marzocco GS3 AV, **Atmel AVR core**, pre-2015 (prior to TB-105 `3d5LuFam_116`); stock brew/autofill safety timer = 50 s (120 s in `3d5LUFAM120_116`) |
 | **Relay Date Code** | `05/06` on `RL7`; `RL1` is Schrack `RT314012` (12 VDC coil, 16 A / 250 VAC) |
 | **External Memory** | 8-pin SOIC serial EEPROM immediately adjacent to the 44-pin QFP MCU |
 | **Shift Registers** | 2× `74HC595` SMD shift registers on the underside |
@@ -23,7 +23,7 @@ Hardware analysis of a 2007 **La Marzocco GS3 AV** main control board ([IMG_1367
 
 | Connector | Location (Top Side) | Function |
 |-----------|---------------------|----------|
-| **`CN1` / `CN5`** | Top-left (next to blue trimpots) | Coffee boiler & steam boiler temperature probes |
+| **`CN1` / `CN5`** | Top-left (`PTV` / `PTC`, next to blue trimpots) | Coffee boiler & steam boiler **PT1000 RTD** temperature probes *(directly compatible with APEC `apec-carrier-lm-gs3`)* |
 | **`CN2`** | Left ribbon header (`1GR`) | Group 1 keypad (buttons + LEDs) |
 | **`CN3`** | Bottom-left green terminal block | Boiler water level probe (`SLiv`), water tank level probe (`STank`), `FLOW METER 1` (`+`, `-`, `OUT1`), ground |
 | **`CN8`** | Bottom-left 4-pin header (`RS232`) | Serial transmission port — **active by default**; per `9.5.25.60S`, inserting a jumper across pins 2–3 **disables** serial transmission |
@@ -39,6 +39,7 @@ Hardware analysis of a 2007 **La Marzocco GS3 AV** main control board ([IMG_1367
 ## Dumping & Probing Notes
 
 * **External 8-pin SOIC EEPROM:** Not read-protected. Can be read non-destructively with a SOIC-8 test clip + CH341A/TL866 while holding the MCU in reset (stores user settings, counters, and calibration).
-* **Main MCU (`CN9 OBP`):** Likely one of four 2006–2007 5 V 44-pin QFP families (`ST72F...`, `PIC16F/18F`, `HC908/9S08`, or `ATmega`). Always use **read-only** commands when probing—never clear protection/lock bits (which triggers mass erase). Note that `m1n1.de` successfully dumped Flash & EEPROM from a newer Gicar `STM8` board without Read-Out Protection enabled.
+* **Main MCU (`CN9 OBP`):** Atmel AVR 44-pin TQFP core (classic 10-pin `2×5` ISP/JTAG header). Verify the exact `ATmega` part number under the `3D5LUFAM` sticker and beep out `VCC`/`GND`/`RESET`/`MOSI`/`MISO`/`SCK` on `CN9` before attaching a **USBasp** (read-only: `avrdude -c usbasp -p <part> -n`, then `-U flash:r:...:r`; **never** pass `-e` or unlock fuses).
+* **No Spare Board Power:** Do not tap the Gicar board's 5 V / 12 V rail to power external microcontrollers (ESP32/UNO Q)—always use a separate 5 V supply.
 * **Serial Sniffing (`CN8 RS232`):** Measure idle pin voltages relative to logic `GND` first (5 V TTL vs. ±12 V RS-232) and check for inverted UART polarity (`9600 8N1` is standard on Gicar; see [marax-v112-stm8-re.md](marax-v112-stm8-re.md)).
 * **⚠️ Mains Safety:** `CN13`, `CN14`, `F1`, `RL1`–`RL7`, and the heavy tin-plated traces on the underside carry live mains AC. Power only the low-voltage DC rail on the bench—or use a USB isolator (`ADuM3160`)—when attaching a logic analyzer or programmer.
