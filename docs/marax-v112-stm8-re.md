@@ -73,21 +73,20 @@ After the counters, `0x9732` sets `AE` bit 6, copies `AF`→`0xB1` and `AE`→`0
 
 ### Output Shift Register (`0x9AE5` / `0x9EBA`) & `AE` / `AF` Bit Assignments
 
-> **Naming caveat:** no MaraX/GS3 schematic was available for this analysis. `AE` and `AF` are the two bytes shifted out of the expansion port. Bit-level writers/readers and their control logic are verified; the physical load attached to each bit is *inferred* from that logic and is marked accordingly.
+> **Schematic verification:** Cross-referenced against the public MaraX V2 control-board schematic (`m1n1.de`, `Lelit_MaraX_V2_Schema_Seite_1.png`, Sheet `1/2`). `U1` (`STM8S003F3P`) drives two daisy-chained `TPIC6C595N` open-drain shift registers: `PA1` → `U2` `SER_IN` (pin 2), `U2` `SER_OUT` (pin 9) → `U3` `SER_IN` (pin 2); `PA3` → `SRCK` (pin 15), `PA2` → `RCK` (pin 10), and `PC7` → active-low `G` (Output Enable, pin 8) on both ICs. Because `0x9EBA` shifts `0xB1` (`AF`) first and `0xB0` (`AE`) second (MSB-first), **`AF` lands in `U3` (far register)** and **`AE` stays in `U2` (near register)**. Sheet `2/2` (the HV relay board connected via `JP1`/`JP2`) is not published, so loads beyond `JP2` pins 2–5 remain inferred from firmware context.
 
-`0x9EBA` clears `0x00`, shifts `0xB1` (`AF`) then sets `0x00 = 1` and shifts `0xB0` (`AE`), MSB-first via `PA1` (data), `PA3` (clock), `PA2` (latch). `PA2` is pulsed only for the second byte, and `PC7` is cleared only after that latch (`0x9B1A–0x9B22`).
-
-| Byte / Bit | Verified Writers / Readers | Inferred function |
-|------------|----------------------------|-------------------|
-| `AE` bit `0` | `0x8EF5`/`0x8F0D`, `0x9F1C` (`BB < 4`), `0x94D1` | Heater output for one boiler group; cleared in standby *(physical load inferred)* |
-| `AE` bit `1` | `0x9A0E`/`0x9A1E` (gated by `0x9FB0`/`B6`) | Standby / valve or indicator output *(inferred)* |
-| `AE` bit `2` | `0x8E78`/`0x8EAC`, `0x940C`/`0x9411`, `0x9437`, `0x995E`/`0x9966` | Status / mode output *(inferred)* |
-| `AE` bit `3` | `0x9464`/`0x9477`/`0x947D` (State 2 `B2`/`CA` countdown) | Fault / alert output *(inferred)* |
-| `AE` bit `4` | `0x9AA3`/`0x9AC6`/`0x9ACB`/`0x9AE0` (`0x9A85`), read at `0x9C5C`, `0x9EDA` | Boiler-fill phase flag; inhibits the `AF` bit 4 condition in `0x9C5C` *(fill solenoid/pump inferred)* |
-| `AE` bit `6` | `0x9732` (`bset [0x00ae], 6` in `0x96BD`) | Unconditional per-scan bit; purpose not proven |
-| `AF` bit `0` | `0x8CA2`/`0x8CAE`, `0x8D11`/`0x8D17`, `0x8D65`/`0x8DA7`, `0x8DDC`/`0x8DE2`; read at `0x9385` | Heat-request output, also reported in UART telemetry *(steam boiler inferred)* |
-| `AF` bit `4` | `0x9C88`/`0x9C8D` (`0x9C5C` condition tree) | Condition output computed from `B3 >= 3` plus several inhibits; physical output unverified *(may drive an indicator)* |
-| `AF` bit `5` | `0x8F31`, `0x8F94`/`0x8F9A` (`BF != 0` during lever pull) | Brew/lever-active output *(inferred)* |
+| Byte / Bit | Shift-Register Pin | Schematic-Verified Net (`Schema_Seite_1.png`) | Verified Writers / Readers & Function |
+|------------|--------------------|-----------------------------------------------|---------------------------------------|
+| `AE` bit `0` | `U2` `DRAIN0` (pin 3) | `R9` (`470 Ω`) → `CN6` pin `a1` (**LED drain**) | `0x8EF5`/`0x8F0D`, `0x9F1C` (`BB < 4`), `0x94D1` — front-panel LED (blinks/lights during heat/ready, cleared in standby) |
+| `AE` bit `1` | `U2` `DRAIN1` (pin 4) | `R8` (`470 Ω`) → `CN6` pin `a2` (**LED drain**) | `0x9A0E`/`0x9A1E` (gated by `0x9FB0`/`B6`) — front-panel LED (standby/status) |
+| `AE` bit `2` | `U2` `DRAIN2` (pin 5) | `R7` (`470 Ω`) → `CN6` pin `a3` (**LED drain**, labeled *"a3 is the drain for LED"*) | `0x8E78`/`0x8EAC`, `0x940C`/`0x9411`, `0x9437`, `0x995E`/`0x9966` — front-panel LED (mode/status) |
+| `AE` bit `3` | `U2` `DRAIN3` (pin 6) | `CN9` pin 2 (**Buzzer**, pin 1 = `+12V`) | `0x9464`/`0x9477`/`0x947D` (State 2 `B2`/`CA` countdown) — fault/alert buzzer |
+| `AE` bit `4` | `U2` `DRAIN4` (pin 11) | `JP2` pin 4 (**HV board connector**; Sheet 2/2 load unverified) | `0x9AA3`/`0x9AC6`/`0x9ACB`/`0x9AE0` (`0x9A85`), read at `0x9C5C`, `0x9EDA` — boiler-fill phase output *(fill solenoid/pump inferred)* |
+| `AE` bit `5` | `U2` `DRAIN5` (pin 12) | `JP2` pin 5 (**HV board connector**) | Unwritten in firmware |
+| `AE` bit `6` | `U2` `DRAIN6` (pin 13) | `R5` → `Q2` (`2N7002`) gate (sensor/probe bias network) | `0x9732` (`bset [0x00ae], 6` in `0x96BD`) — unconditional per-scan enable |
+| `AF` bit `0` | `U3` `DRAIN0` (pin 3) | `CN5` pin 2 (**`Solid State Relay Heizung`**) | `0x8CA2`/`0x8CAE`, `0x8D11`/`0x8D17`, `0x8D65`/`0x8DA7`, `0x8DDC`/`0x8DE2`; read at `0x9385` — **sole boiler heater SSR**, also reported in UART telemetry |
+| `AF` bit `4` | `U3` `DRAIN4` (pin 11) | `JP2` pin 2 (**HV board connector**; Sheet 2/2 load unverified) | `0x9C88`/`0x9C8D` (`0x9C5C` condition tree, `B3 >= 3`) — HV-board output *(pump/solenoid enable inferred)* |
+| `AF` bit `5` | `U3` `DRAIN5` (pin 12) | `JP2` pin 3 (**HV board connector**; Sheet 2/2 load unverified) | `0x8F31`, `0x8F94`/`0x8F9A` (`BF != 0` during lever pull) — brew/lever-active HV-board output *(pump/brew relay inferred)* |
 
 ---
 
@@ -170,7 +169,26 @@ Every state-4 pass rewrites `[0x10]` and `D3`, and the rows below are evaluated 
 | 10 | `0x8D90` | no row-9 override, `C4 == 1` | `[0x14]` (ROM `0x044C` = `110.0`) |
 | 11 | `0x8D94` | no row-9 override, `C4 != 1` | `[0x18]` (ROM `0x04EC` = `126.0`) |
 
-The hysteresis/comparison literals used around these writes are `0x0438` (`108.0`) and `0x0456` (`111.0`) against `[0x72]`, and `0x0320` (`80.0`) against `[0x76]`. These three literals gate the `B5` bit 5 arming/latch that drives **`AE` bit 0** (`0x8EF5`/`0x8F07`) and are not the `AF` bit 0 test, which separately compares `[0x72]` against the row-selected `D3`. Software-float constants are synthesized in code rather than stored as literals: the high word `0x4248` (`50.0`) is materialized at `0x8E08` and `0x42C8` (`100.0`) at `0x9549`/`0x956A`; no 4-byte float literal exists in flash. No `Kp/Ki/Kd` constant triple was identified in the image.
+The hysteresis/comparison literals used around these writes are `0x0438` (`108.0`) and `0x0456` (`111.0`) against `[0x72]`, and `0x0320` (`80.0`) against `[0x76]`. These three literals gate the `B5` bit 5 arming/latch that drives **`AE` bit 0** (`0x8EF5`/`0x8F07`, front-panel LED `CN6 a1`), separate from the **`AF` bit 0** heater SSR (`CN5` pin 2) control path.
+
+### Software-Float Time-Proportional Controller (`0x8DE8` → `0x9583` → `0x94D6` → `RAM 0xC9`)
+
+When `C8 == 0` (`0x8DD4`), State 4 calls `0x8DE8` → `0x9583(temp = float([0x76]), setpoint = float([0x10]), window = 20, band = 50.0)` and stores the returned `0..20` duty count in **`RAM 0xC9`** while reloading `C8 = 20`. Every ~`81 ms` scheduler pass (`0x904D–0x905D`) decrements `C8` and `C9`; `0x8DD8` asserts **`AF` bit 0** (Heater SSR `CN5`) iff `C9 != 0`, giving a time-proportional duty cycle of `C9 / 20` over a ~`1.62 s` window.
+
+- **Coefficient Initialization (`0x97D7–0x97E3` → `0x9CC8`):**
+  - `@0x85` (`Kp`): `float(0x0032) / 10.0` (`0x9F45`) = **`5.0`**
+  - `@0x89` (`Ki` / `Kff`): `float(0x0005) / 100.0` (`0x8A64` + `0x9F89`) = **`0.05`**
+  - `@0x8D` (`Kd`): `float(0x0028) / 10.0` (`0x9F45`) = **`4.0`**
+- **Error & Band Check (`0x9583`):**
+  - Computes `Δ = setpoint − temp` (in `0.1 °C` units).
+  - Big-error test: `5000 / setpoint < |Δ · 100 / setpoint|` ⟺ **`|Δ| > 50` (`5.0 °C`)**.
+  - **Big-error branch (`0x9617`):** calls `0x9F5B` (resets PID state); returns **`C9 = 20`** if `Δ >= 0`, else **`C9 = 0`**.
+- **Small-Error Control Law (`0x94D6`, called at `0x95DC` with `A = Δ · 100 / 50 = 2Δ`):**
+  - Computes `t1 = I + A` (stored at `D+1`), `t2 = Kd · (A − A_prev)`, `t3 = Ki · saved[0x0C]`, and `u = clamp(Kp · A + t3 + t2, 0.0, 100.0)`.
+  - Stores `A_prev` at `@0x81` (`0x9534`) and `I = clamp(t1, -100.0, 100.0)` at `@0x7D` (`0x953E–0x955D`; `@0x7D` and `@0x81` have no other xrefs in the image).
+  - **Verified semantic anomaly at `0x9512`:** The inline stack-offset byte after `call 0x984B` is `0x05` (`D+5` = `saved [0x0C]` = `setpoint`) rather than `0x01` (`D+1` = `t1 = I + A`). Thus the executed `Ki` term is **`0.05 · setpoint`** (a constant feed-forward offset, ~`44` at `88.0 °C`) while the clamped integrator `@0x7D` is updated but never fed into `u`.
+- **Duty-Count Quantization (`0x9583` tail):**
+  - `C9 = trunc(u / 5) + ((trunc(20 · u) mod 100) > 5 ? 1 : 0)` (dividing by inline `0x00000064` = `100` via `0x9293`, comparing remainder against `5` via `0x92DE`).
 
 ---
 
@@ -203,6 +221,6 @@ The hysteresis/comparison literals used around these writes are `0x0438` (`108.0
 1. **C Init-Table Walker (`0x9EA3` / `0x9E14`):** Table of `(helper_ptr, len, [src,] dst)` records terminated by the null pointer word at `0x9E24`; the walker stops when the next-record pointer equals `0x9E26`. `0x9E85` zero-fills RAM, `0x9D57` copies ROM defaults (`0x9FE4` → `0x10–0x19`).
 2. **Inline-Constant Helper (`0x9DCB` / `0x9DD8` / `0x9DE5`):** Reads 4-byte constant immediately following a `call` via return address at `sp+3`, loads it into RAM `0x00–0x03`, and advances the return address by 4.
 3. **NTC Conversion Table (`0x80D8–0x87B1`):** 877 monotonic big-endian words (`10`→`1550`, `0.1 °C` units). Caller (`0x9746`) clamps raw ADC to `0x0398`, doubles index (`sllw x`), and calls `0x932D` (returns `0` if doubled index `< 0x58`, else `[X + 0x8080]`).
-4. **Hysteretic On/Off Control (No Classical `Kp/Ki/Kd` Triple Identified):** State 4 (`0x8E5D` with `0x8C05`–`0x8E5C`) selects a `0.1 °C` setpoint for each boiler (tables above). `AF` bit 0 follows `[0x72]` vs `D3` (`0x8C9A`: cleared when `[0x72] >= D3`, set when `[0x72] < D3` and `[0xA9] != 0`, gated by `B5` bit 3 at `0x8C93`). The heater output `AE` bit 0 is set at `0x8EF5` whenever `B5` bit 5 is clear, then `B5` bit 5 is re-armed when `[0x72] < 0x0438` (`108.0`) or `[0x76] < 0x0320` (`80.0`); the latch clears once `[0x72] >= 0x0456` (`111.0`) and `[0x76] >= [0x10] − [0x97]` (`0x9F6E`). Countdown bytes `C0`, `C8`, `C9` decrement once per state-4 pass at `0x9034`–`0x905D`; the longer `B8`/`B9`/`BA`/`BB`/`BD`/`BE`/`C5`/`A1`/`A3` timers decrement inside the `0xCE`-gated scheduler (`0x8FAF`) once per nine ticks at `0x8FD5`–`0x9032`. No `Kp/Ki/Kd` coefficient triple was found in the image.
+4. **Hybrid Hysteretic + Time-Proportional Software-Float Control (`0x8DE8` → `0x9583` → `0x94D6`):** State 4 selects `0.1 °C` setpoints `[0x10]` and `D3`, uses hysteretic latches (`0x0438`/`0x0456`/`0x0320`) to gate LED `AE` bit 0 (`CN6 a1`), and drives the heater SSR `AF` bit 0 (`CN5`) either via direct `D3` comparison (`0x8C9A`) or via the `C9 / 20` time-proportional software-float controller (`Kp = 5.0`, `Ki = 0.05`, `Kd = 4.0` initialized at `0x97D7–0x97E3` → `0x9CC8`, with the verified `0x9512` `Ki · setpoint` stack-offset anomaly).
 5. **EEPROM Schema (`0x4000+`):** `0x4000` = auto-standby enable (`B6`), written via `0x9FC2`→`0x9F80` with `Y = 0` (`0x9F84`) and source pointer `0x00B6` (`0x97F2`); `0x4001` = `0x55` initialization magic, tested/read at `0x9F77` (`Y = 1`, `0x9F7B`) and written at `0x980A`. Both are checked/repaired in State 0 (`0x97CA`), and `0x9C21` adds `0x4000` to the offset before the indirect store (`0x9C37`).
 6. **3-Wire Shift-Register Expansion (`0x9AE5`):** Outputs `AF` (`0xB1`) and `AE` (`0xB0`) serially, MSB-first, over 3 GPIO pins: `PA1` data, `PA3` clock, `PA2` latch (pulsed only for the second byte).
